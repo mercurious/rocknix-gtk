@@ -121,9 +121,16 @@ PY
 expect "gate: one built DTB differs from the image's -> FAIL"               1 "differ: sm8250-retroidpocket-flip2.dtb" gate "$PE" 7.2.0 "$PE" "$DTBS" "$TD/built-tamper"
 expect "gate: one built DTB missing -> FAIL (8/9)"                          1 "DTBs 8/9 byte-identical; missing: sm8250-retroidpocket-rp5.dtb" gate "$PE" 7.2.0 "$PE" "$DTBS" "$TD/built-missing"
 expect "gate: no stock DTBs staged -> FAIL"                                 1 "(c) no .dtb in" gate "$PE" 7.2.0 "$PE" "$TD/built-empty" "$TD/built-empty"
-# splicer: a set already spliced (stock == built, so parity passes) -> derive stands down
+# splicer: an image whose OWN trees already route the mic (ROCKNIX 20261202+ ships our #3596 — its
+# /sound equals our splice) -> stock == built, both PATCHED: native, the stand-down is the pass
 for d in "$DTBS"/*.dtb; do n=$(basename "$d"); python3 -I "$KIT" derive "$d" "$TD/spliced/$n" >/dev/null 2>&1 || cp "$d" "$TD/spliced/$n"; done
-expect "gate: artifact set already spliced -> FAIL (must stay STOCK; splicer stands down)" 1 "expected DTB_MIC_STOCK rc 3 on the built tree" gate "$PE" 7.2.0 "$PE" "$TD/spliced" "$TD/spliced"
+expect "gate: image trees already route the mic -> native, splicer stands down, GATE OK" 0 "splicer stands down on the native tree" gate "$PE" 7.2.0 "$PE" "$TD/spliced" "$TD/spliced"
+expect "gate: a mint that spliced its OWN set (image stays stock) -> FAIL" 1 "expected DTB_MIC_STOCK rc 3 on the built tree" gate "$PE" 7.2.0 "$PE" "$DTBS" "$TD/spliced"
+T12="groundtruth/tag-20261202"
+if [ -f "$T12/KERNEL.stock-20261202" ] && [ -d "$T12/bootloader-20261202/dtbs" ]; then
+    expect "gate: the real 20261202 stock set passes (native mic on both Flip 2 trees)" 0 "BLS GATE OK" \
+        gate "$T12/KERNEL.stock-20261202" 7.2.0 "$T12/KERNEL.stock-20261202" "$T12/bootloader-20261202/dtbs" "$T12/bootloader-20261202/dtbs"
+else echo "SKIP: $T12 not banked (the real 20261202 case)"; fi
 expect "gate: splicer not staged -> FAIL"                                   1 "kit DTB splicer not staged" bash "$GATE" --image "$PE" --release 7.2.0 --stock "$PE" --stock-dtbs "$DTBS" --built-dtbs "$DTBS"
 # config / cmdline / drift
 printf 'CONFIG_CMDLINE="msm.context_keepalive=1"\n' > "$TD/baked.config"

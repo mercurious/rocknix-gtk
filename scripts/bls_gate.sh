@@ -17,7 +17,9 @@
 #   (d) the kit DTB splicer (etk bin/etk_dtb_mic.py) DRY-RUNS on both Flip 2 trees and
 #       reports DTB_MIC_PATCHED on its output, while the artifact set itself stays STOCK:
 #       the rig re-derives at deploy; this is the lane's early warning that the splicer
-#       still fits the new trees
+#       still fits the new trees. NATIVE (ROCKNIX 20261202+, our #3596): when the image's
+#       own tree already routes the mic, (c) proves built == stock, so a PATCHED built tree
+#       is the OS's own and the splicer's stand-down is the pass, not a failure
 #   (e) config drift vs ground truth SURFACED (whole diff printed), with the retired
 #       TYPEC_MUX_GPIO_SBU knob asserted GONE and CONFIG_CMDLINE asserted empty (the
 #       cmdline has exactly one source now: the entry)
@@ -137,11 +139,18 @@ else
   for k in $KIT; do
     if [ ! -f "$BDTBS/$k" ]; then bad "(d) kit tree $k not among the built DTBs"; continue; fi
     pre=$(python3 -I "$SPLICER" check "$BDTBS/$k" 2>&1); prc=$?
-    if [ "$prc" = 3 ] && [ "$pre" = DTB_MIC_STOCK ]; then ok "(d) $k: artifact set is STOCK (no splice at mint)"; else bad "(d) $k: expected DTB_MIC_STOCK rc 3 on the built tree, got '$pre' rc $prc"; fi
+    native=0
+    if [ "$prc" = 3 ] && [ "$pre" = DTB_MIC_STOCK ]; then ok "(d) $k: artifact set is STOCK (no splice at mint)"
+    elif [ "$prc" = 0 ] && [ "$pre" = DTB_MIC_PATCHED ] && cmp -s "$BDTBS/$k" "$SDTBS/$k"; then
+      native=1; ok "(d) $k: the image's own tree already routes the mic (native; built == stock)"
+    else bad "(d) $k: expected DTB_MIC_STOCK rc 3 on the built tree (or a native tree identical to the image's), got '$pre' rc $prc"; fi
     out=$(python3 -I "$SPLICER" derive "$BDTBS/$k" "$T/$k" 2>&1); rc=$?
     case "$rc" in
       0) case "$out" in *"mic=applied"*) ok "(d) $k: derive -> $out";; *) bad "(d) $k: derive wrote a tree but the mic delta did not apply: $out";; esac ;;
-      3) bad "(d) $k: splicer stood down: $out" ;;
+      3) case "$native:$out" in
+           1:*"mic=already-patched"*|1:*"mic=stock-dt-already-"*) ok "(d) $k: splicer stands down on the native tree: $out" ;;
+           *) bad "(d) $k: splicer stood down: $out" ;;
+         esac ;;
       *) bad "(d) $k: splicer FAILED rc $rc: $out" ;;
     esac
     if [ -f "$T/$k" ]; then
