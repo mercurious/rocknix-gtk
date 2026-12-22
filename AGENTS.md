@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Memory: ETK's handoff and decisions live in the private `etk-dossiers` repo (`HANDOFF.md`, `DECISIONS.md`); read them first if you have access.
+
 ## Git identity firewall
 
 The maintainer has two GitHub identities that must never cross. Each repo belongs to exactly
